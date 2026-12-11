@@ -145,8 +145,8 @@ function makeWhen(t, tz, now) {
   };
 }
 
-function list(rows, empty) {
-  return rows.length ? `<ul>${rows.join('')}</ul>` : `<p class="empty">${empty}</p>`;
+function list(rows, empty, cls = 'msgs') {
+  return rows.length ? `<ul class="${cls}">${rows.join('')}</ul>` : `<p class="empty">${empty}</p>`;
 }
 
 // A form that posts back to this same address (no action attribute, so the key never has to be written into the page).
@@ -171,24 +171,34 @@ export async function renderPage(env, user, { now = Date.now(), lang = 'en', not
 
   const textarea = (nm, ph, max) => `<textarea name="${nm}" required maxlength="${max}" rows="3" placeholder="${ph}"></textarea>`;
 
+  // A round badge with the member's initial and a colour that stays the same for the same id.
+  const avatar = (id) => {
+    let h = 0;
+    for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    const initial = esc((displayName(env, id) || '?').trim().charAt(0).toUpperCase());
+    return `<span class="avatar a${h % 6}" aria-hidden="true">${initial}</span>`;
+  };
+  const chip = (cls, text) => `<span class="chip ${cls}">${text}</span>`;
+
   const message = (m, dir) => {
+    const other = dir === 'in' ? m.sender : m.recipient;
     const who = dir === 'in' ? t.from(name(m.sender)) : t.to(name(m.recipient));
-    const prio = t.prio[m.priority] ? `<span class="tag prio-${esc(m.priority)}">${t.prio[m.priority]}</span>` : '';
+    const prio = t.prio[m.priority] ? chip(`prio-${esc(m.priority)}`, t.prio[m.priority]) : '';
     const note = m.status_note ? `<p class="note">${esc(m.status_note)}</p>` : '';
     const st = dir === 'out' && m.status === 'unread' ? t.notReadYet : t.msgStatus[m.status] || esc(m.status);
     let actions = '';
     if (dir === 'in') {
       const open = m.status === 'unread' || m.status === 'read';
       const mark = open
-        ? form('mark', `${hidden('id', m.id)}<input name="note" maxlength="${LIMITS.noteMax}" placeholder="${t.notePh}">
-    <div class="buttons">${m.status === 'unread' ? button('status', 'read', t.markRead) : ''}${button('status', 'done', t.markDone)}${button('status', 'declined', t.markDeclined, 'quiet')}</div>`)
+        ? form('mark', `${hidden('id', m.id)}<input name="note" maxlength="${LIMITS.noteMax}" placeholder="${t.notePh}" aria-label="${t.notePh}">
+    <div class="buttons">${m.status === 'unread' ? button('status', 'read', t.markRead, 'ghost') : ''}${button('status', 'done', t.markDone)}${button('status', 'declined', t.markDeclined, 'ghost')}</div>`, 'form mark')
         : '';
       const reply = `<details class="reply"><summary>${t.reply}</summary>${form('reply', `${hidden('id', m.id)}${textarea('text', t.replyPh, LIMITS.textMax)}
     <div class="buttons"><button>${t.send}</button></div>`)}</details>`;
-      actions = mark + reply;
+      actions = `<div class="actions">${mark}${reply}</div>`;
     }
-    return `<li class="card ${dir === 'in' ? 'status-' + esc(m.status) : ''}">
-  <div class="row"><span class="who">${who}</span>${prio}<span class="tag st-${esc(m.status)}">${st}</span><time>${when(m.created_at)}</time></div>
+    return `<li class="card msg ${dir === 'in' ? 'status-' + esc(m.status) : 'out'}">
+  <div class="head">${avatar(other)}<div class="who"><strong>${who}</strong><time>${when(m.created_at)}</time></div><div class="chips">${prio}${chip(`st-${esc(m.status)}`, st)}</div></div>
   <p class="text">${esc(m.text)}</p>${note}${actions}
 </li>`;
   };
@@ -197,26 +207,25 @@ export async function renderPage(env, user, { now = Date.now(), lang = 'en', not
     const note = x.note ? `<p class="note">${esc(x.note)}</p>` : '';
     const buttons =
       x.status === 'open' || x.status === 'doing'
-        ? `${x.status === 'open' ? button('status', 'doing', t.start) : ''}${button('status', 'done', t.markDone)}${button('status', 'declined', t.markDeclined, 'quiet')}`
-        : button('status', 'open', t.reopen, 'quiet');
-    return `<li class="card task status-${esc(x.status)}">
-  <div class="row"><span class="who">${esc(x.title)}</span><span class="tag st-${esc(x.status)}">${t.taskStatus[x.status] || esc(x.status)}</span></div>
-  <div class="meta">${x.owner ? t.owner(name(x.owner)) : t.noOwner} · ${t.changed(when(x.updated_at), name(x.updated_by))}</div>${note}
-  ${form('task_status', `${hidden('id', x.id)}<div class="buttons">${buttons}</div>`, 'form inline')}
+        ? `${x.status === 'open' ? button('status', 'doing', t.start, 'ghost') : ''}${button('status', 'done', t.markDone)}${button('status', 'declined', t.markDeclined, 'ghost')}`
+        : button('status', 'open', t.reopen, 'ghost');
+    return `<li class="task status-${esc(x.status)}">
+  <div class="head">${x.owner ? avatar(x.owner) : '<span class="avatar none" aria-hidden="true">–</span>'}<div class="who"><strong>${esc(x.title)}</strong><span class="meta">${x.owner ? t.owner(name(x.owner)) : t.noOwner} · ${t.changed(when(x.updated_at), name(x.updated_by))}</span></div><div class="chips">${chip(`st-${esc(x.status)}`, t.taskStatus[x.status] || esc(x.status))}</div></div>
+  ${note}${form('task_status', `${hidden('id', x.id)}<div class="buttons">${buttons}</div>`, 'form inline')}
 </li>`;
   };
 
   const options = (list, selected) => list.map((m) => `<option value="${esc(m.id)}"${m.id === selected ? ' selected' : ''}>${esc(m.name)}</option>`).join('');
 
-  const newTask = `<details class="new"><summary>${t.addTask}</summary>${form('add_task', `<input name="title" required maxlength="${LIMITS.titleMax}" placeholder="${t.titlePh}">
-    <select name="owner"><option value="">${t.noOwner}</option>${options(all, user)}</select>
-    <input name="note" maxlength="${LIMITS.noteMax}" placeholder="${t.taskNotePh}">
+  const newTask = `<details class="compose"><summary>${t.addTask}</summary>${form('add_task', `<input name="title" required maxlength="${LIMITS.titleMax}" placeholder="${t.titlePh}" aria-label="${t.titlePh}">
+    <div class="pair"><select name="owner" aria-label="${t.noOwner}"><option value="">${t.noOwner}</option>${options(all, user)}</select>
+    <input name="note" maxlength="${LIMITS.noteMax}" placeholder="${t.taskNotePh}" aria-label="${t.taskNotePh}"></div>
     <div class="buttons"><button>${t.add}</button></div>`)}</details>`;
 
   const newMessage = others.length
-    ? `<details class="new"><summary>${t.newMessage}</summary>${form('send', `<label>${t.toLabel} <select name="to">${options(others)}</select></label>
+    ? `<details class="compose"><summary>${t.newMessage}</summary>${form('send', `<div class="pair"><label>${t.toLabel} <select name="to">${options(others)}</select></label>
+    <label>&nbsp;<select name="priority" aria-label="${t.prioChoice.normal}">${['normal', 'high', 'low'].map((p) => `<option value="${p}">${t.prioChoice[p]}</option>`).join('')}</select></label></div>
     ${textarea('text', t.messagePh, LIMITS.textMax)}
-    <select name="priority">${['normal', 'high', 'low'].map((p) => `<option value="${p}">${t.prioChoice[p]}</option>`).join('')}</select>
     <div class="buttons"><button>${t.send}</button></div>`)}</details>`
     : '';
 
@@ -226,6 +235,9 @@ export async function renderPage(env, user, { now = Date.now(), lang = 'en', not
       ? `<p class="notice ok" role="status">${t.ok[notice.ok]}</p>`
       : '';
 
+  const section = (id, title, count, body) =>
+    `<section id="${id}"><h2>${title}${count ? ` <span class="count">${count}</span>` : ''}</h2>${body}</section>`;
+
   return `<!doctype html>
 <html lang="${lang}">
 <head>
@@ -233,79 +245,133 @@ export async function renderPage(env, user, { now = Date.now(), lang = 'en', not
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Crect x=%222%22 y=%224%22 width=%2220%22 height=%2216%22 rx=%223%22 fill=%22%23a8461f%22/%3E%3Cpath d=%22m3 7 9 6 9-6%22 fill=%22none%22 stroke=%22%23fffdf9%22 stroke-width=%222%22/%3E%3C/svg%3E">
 <title>${unread ? `(${unread}) ` : ''}Agent Mailbox · ${name(user)}</title>
 <style>
-  :root { --bg:#f7f5f2; --card:#fff; --text:#1f1e1d; --muted:#6b6762; --line:#e7e3dd; --accent:#7a1f2b; --green:#2f6b3a; --amber:#8a6100; }
-  * { box-sizing: border-box; }
-  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 -apple-system, "Segoe UI", Inter, system-ui, sans-serif; }
-  main { max-width: 720px; margin: 0 auto; padding: 24px 16px 64px; }
-  header { margin-bottom: 24px; }
-  h1 { font-size: 28px; margin: 0 0 4px; letter-spacing: -0.01em; }
-  .sub { color: var(--muted); margin: 0; }
-  nav { display:flex; gap:8px; flex-wrap:wrap; margin-top:16px; }
-  nav a { text-decoration:none; color:var(--text); background:var(--card); border:1px solid var(--line); border-radius:999px; padding:6px 14px; font-size:14px; }
-  nav a b { color: var(--accent); }
-  h2 { font-size: 18px; margin: 32px 0 12px; }
-  ul { list-style:none; margin:0; padding:0; display:grid; gap:10px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px 16px; }
-  .status-unread { border-left: 4px solid var(--accent); }
-  .status-done, .status-declined { opacity: .7; }
-  .row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
-  .who { font-weight:600; margin-right:auto; }
+  /* Warm paper neutrals, ink for actions, one clay accent for what needs attention. */
+  :root {
+    --bg:#f4f2ee; --card:#fffdf9; --text:#1c1a17; --muted:#6f6a62; --line:#e3ded5; --soft:#ece8e1;
+    --ink:#1c1a17; --on-ink:#fffdf9; --accent:#a8461f; --accent-soft:#f6e7df;
+    --ok:#2e6b43; --ok-soft:#e3efe6; --warn:#8a5a00; --warn-soft:#f5ecd6; --bad:#a32a2a; --bad-soft:#f7e2e0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg:#191816; --card:#211f1c; --text:#ece8e1; --muted:#a39d93; --line:#37332e; --soft:#2a2724;
+      --ink:#ece8e1; --on-ink:#191816; --accent:#e0855c; --accent-soft:#3a271d;
+      --ok:#7fbf92; --ok-soft:#1f2e23; --warn:#d9a94a; --warn-soft:#332a17; --bad:#e8857d; --bad-soft:#3a201e;
+    }
+  }
+  * { box-sizing:border-box; }
+  html { scroll-padding-top:112px; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .top { position:sticky; top:0; z-index:1; background:var(--bg); border-bottom:1px solid var(--line); }
+  .bar, main { max-width:740px; margin:0 auto; padding:0 16px; }
+  .bar { display:flex; align-items:center; gap:12px; min-height:56px; }
+  h1 { display:flex; align-items:center; gap:8px; margin:0 auto 0 0; white-space:nowrap; font:600 19px/1.2 ui-serif, Georgia, "Times New Roman", serif; letter-spacing:-.005em; }
+  h1 svg { color:var(--accent); }
+  .me { display:flex; align-items:center; gap:8px; color:var(--muted); font-size:14px; }
+  .tabs { gap:2px; min-height:44px; align-items:flex-end; overflow-x:auto; }
+  .tabs a { display:inline-flex; align-items:center; gap:6px; text-decoration:none; color:var(--muted); padding:8px 12px 10px; font-size:14px; border-bottom:2px solid transparent; white-space:nowrap; }
+  .tabs a:hover { color:var(--text); border-bottom-color:var(--line); }
+  .tabs a.refresh { margin-left:auto; }
+  .badge { background:var(--accent); color:#fff; border-radius:999px; font-size:12px; padding:0 7px; line-height:18px; font-weight:600; }
+  main { padding-top:20px; padding-bottom:56px; }
+  section { margin-top:32px; }
+  h2 { font-size:17px; font-weight:650; margin:0 0 12px; display:flex; align-items:baseline; gap:8px; }
+  .count { color:var(--muted); font-weight:400; font-size:14px; }
+  ul { list-style:none; margin:0; padding:0; }
+  .msgs { display:grid; gap:10px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  .msg.status-unread { background:color-mix(in srgb, var(--accent-soft) 45%, var(--card)); border-color:color-mix(in srgb, var(--accent) 30%, var(--line)); }
+  .msg.status-unread .who strong { font-weight:700; }
+  .status-done, .status-declined { color:var(--muted); }
+  /* Tasks are rows in one list, not a card each. */
+  .rows { background:var(--card); border:1px solid var(--line); border-radius:10px; }
+  .rows > li { padding:14px 16px; }
+  .rows > li + li { border-top:1px solid var(--line); }
+  .head { display:flex; align-items:flex-start; gap:10px; }
+  .who { display:flex; flex-direction:column; min-width:0; margin-right:auto; }
+  .who strong { font-weight:600; overflow-wrap:anywhere; }
   time, .meta { color:var(--muted); font-size:13px; }
-  .text { margin:8px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; }
-  .note { margin:8px 0 0; padding:8px 10px; background:var(--bg); border-radius:8px; font-size:14px; color:var(--muted); white-space:pre-wrap; }
-  .tag { font-size:12px; border-radius:999px; padding:2px 8px; background:var(--bg); color:var(--muted); }
-  .st-unread { background:#f6e6e8; color:var(--accent); }
-  .st-done { background:#e5f0e7; color:var(--green); }
-  .st-doing { background:#f7eed9; color:var(--amber); }
-  .prio-high { background:var(--accent); color:#fff; }
-  .empty { color:var(--muted); background:var(--card); border:1px dashed var(--line); border-radius:14px; padding:14px 16px; margin:0; }
-  details summary { cursor:pointer; color:var(--muted); margin: 10px 0 0; font-size:14px; }
-  details.new { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:4px 16px 12px; margin-bottom:10px; }
-  .form { display:grid; gap:8px; margin-top:10px; }
-  .form.inline { margin-top:8px; }
-  input, textarea, select { font:inherit; font-size:15px; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:#fff; color:var(--text); width:100%; }
-  textarea { resize:vertical; }
-  label { display:grid; gap:4px; font-size:14px; color:var(--muted); }
-  .buttons { display:flex; gap:8px; flex-wrap:wrap; }
-  button { font:inherit; font-size:14px; padding:6px 14px; border-radius:999px; border:1px solid var(--text); background:var(--text); color:#fff; cursor:pointer; }
-  button.quiet { background:transparent; color:var(--text); border-color:var(--line); }
-  button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, summary:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
-  .notice { border-radius:10px; padding:10px 14px; margin:0 0 16px; }
-  .notice.ok { background:#e5f0e7; color:var(--green); }
-  .notice.err { background:#f6e6e8; color:var(--accent); }
-  .hint { color:var(--muted); font-size:13px; margin:0 0 8px; }
-  footer { margin-top:40px; color:var(--muted); font-size:13px; }
-  footer a { color:inherit; }
+  .avatar { flex:none; width:30px; height:30px; border-radius:50%; display:grid; place-items:center; font-weight:600; font-size:13px; background:var(--soft); color:var(--muted); }
+  .a0 { background:#e6dccd; color:#5c4422; } .a1 { background:#d9e3d6; color:#2f5134; } .a2 { background:#dfe0ea; color:#3a3f66; }
+  .a3 { background:#efd9d0; color:#7a3418; } .a4 { background:#d6e2e3; color:#255257; } .a5 { background:#e8dde6; color:#5e3557; }
+  @media (prefers-color-scheme: dark) {
+    .a0 { background:#3d3427; color:#e6d3b3; } .a1 { background:#28362a; color:#b9d6bd; } .a2 { background:#2c2e40; color:#c4c8ea; }
+    .a3 { background:#43291e; color:#f0bda6; } .a4 { background:#233537; color:#acd3d6; } .a5 { background:#3a2a38; color:#e3bfdc; }
+  }
+  .chips { display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end; }
+  .chip { font-size:12px; font-weight:500; border-radius:999px; padding:1px 9px; background:var(--soft); color:var(--muted); white-space:nowrap; }
+  .st-unread { background:var(--accent-soft); color:var(--accent); }
+  .st-done { background:var(--ok-soft); color:var(--ok); }
+  .st-doing { background:var(--warn-soft); color:var(--warn); }
+  .prio-high { background:var(--bad-soft); color:var(--bad); }
+  .text { margin:10px 0 0 40px; white-space:pre-wrap; overflow-wrap:anywhere; color:var(--text); }
+  .note { margin:8px 0 0 40px; padding:8px 12px; border-left:2px solid var(--line); font-size:14px; color:var(--muted); white-space:pre-wrap; overflow-wrap:anywhere; }
+  .actions, .rows .form { margin-left:40px; }
+  .actions { margin-top:12px; display:grid; gap:10px; }
+  .form { display:grid; gap:8px; }
+  .form.mark { grid-template-columns:1fr auto; align-items:center; }
+  .form.inline { margin-top:10px; }
+  .pair { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  @media (max-width:560px) {
+    .me-text { display:none; }
+    .form.mark, .pair { grid-template-columns:1fr; }
+    .text, .note, .actions, .rows .form { margin-left:0; }
+  }
+  input, textarea, select { font:inherit; font-size:14px; min-height:36px; padding:7px 10px; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--text); width:100%; }
+  input:hover, textarea:hover, select:hover { border-color:var(--muted); }
+  textarea { resize:vertical; min-height:84px; }
+  input::placeholder, textarea::placeholder { color:var(--muted); }
+  label { display:grid; gap:4px; font-size:13px; color:var(--muted); }
+  .buttons { display:flex; gap:6px; flex-wrap:wrap; }
+  button { font:inherit; font-size:14px; font-weight:500; min-height:36px; padding:0 14px; border-radius:6px; border:1px solid var(--ink); background:var(--ink); color:var(--on-ink); cursor:pointer; transition:background-color .12s ease, border-color .12s ease; }
+  button:hover { background:color-mix(in srgb, var(--ink) 85%, var(--bg)); }
+  button:active { transform:translateY(1px); }
+  button.ghost { background:transparent; color:var(--text); border-color:var(--line); }
+  button.ghost:hover { border-color:var(--muted); background:var(--soft); }
+  summary { cursor:pointer; color:var(--text); font-size:14px; font-weight:500; width:max-content; text-decoration:underline; text-decoration-color:var(--line); text-underline-offset:3px; }
+  summary:hover { text-decoration-color:var(--muted); }
+  details[open] > summary { margin-bottom:8px; }
+  details.compose { margin-bottom:12px; }
+  details.compose[open] { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 16px; }
+  details.closed > summary { color:var(--muted); margin:14px 0 0; }
+  details.closed[open] > summary { margin-bottom:10px; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .notice { border-radius:8px; padding:10px 14px; margin:0 0 12px; font-size:14px; }
+  .notice.ok { background:var(--ok-soft); color:var(--ok); }
+  .notice.err { background:var(--bad-soft); color:var(--bad); }
+  .hint { color:var(--muted); font-size:13px; margin:0; }
+  .empty { color:var(--muted); padding:4px 0; margin:0; font-size:14px; }
+  footer { margin-top:48px; padding-top:16px; border-top:1px solid var(--line); color:var(--muted); font-size:13px; }
 </style>
 </head>
 <body>
-<main>
-<header>
-  <h1>Agent Mailbox</h1>
-  <p class="sub">${t.signedIn(name(user))}</p>
-  <nav>
-    <a href="#inbox">${t.inbox}${unread ? ` <b>${t.unread(unread)}</b>` : ''}</a>
-    <a href="#tasks">${t.tasks} (${active.length})</a>
+<div class="top">
+  <div class="bar">
+    <h1><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>Agent Mailbox</h1>
+    <span class="me" title="${t.signedIn(name(user))}"><span class="me-text">${t.signedIn(name(user))}</span> ${avatar(user)}</span>
+  </div>
+  <nav class="bar tabs">
+    <a href="#inbox">${t.inbox}${unread ? ` <span class="badge" title="${t.unread(unread)}">${unread}</span>` : ''}</a>
+    <a href="#tasks">${t.tasks}${active.length ? ` <span class="count">${active.length}</span>` : ''}</a>
     <a href="#sent">${t.sent}</a>
-    <a href="?">${t.refresh}</a>
+    <a href="?" class="refresh">${t.refresh}</a>
   </nav>
-</header>
+</div>
+<main>
 ${banner}
 <p class="hint">${t.noSecrets}</p>
 
-<h2 id="inbox">${t.inbox}</h2>
-${list(inbox.map((m) => message(m, 'in')), t.emptyInbox)}
+${section('inbox', t.inbox, unread ? t.unread(unread) : '', list(inbox.map((m) => message(m, 'in')), t.emptyInbox))}
 
-<h2 id="tasks">${t.tasks}</h2>
-${newTask}
-${list(active.map(task), t.emptyTasks)}
-${closed.length ? `<details><summary>${t.closed(closed.length)}</summary>${list(closed.map(task), '')}</details>` : ''}
+${section('tasks', t.tasks, active.length || '', `${newTask}
+${list(active.map(task), t.emptyTasks, 'rows')}
+${closed.length ? `<details class="closed"><summary>${t.closed(closed.length)}</summary>${list(closed.map(task), '', 'rows')}</details>` : ''}`)}
 
-<h2 id="sent">${t.sent}</h2>
-${newMessage}
-${list(sent.map((m) => message(m, 'out')), t.emptySent)}
+${section('sent', t.sent, '', `${newMessage}
+${list(sent.map((m) => message(m, 'out')), t.emptySent)}`)}
 
 <footer>${t.footer}</footer>
 </main>
