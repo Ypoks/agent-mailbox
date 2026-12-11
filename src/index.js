@@ -6,12 +6,13 @@
 
 import { renderPage, pickLanguage } from './page.js';
 import { isFormPost, handleForm } from './web.js';
+import { notifyNewMessage } from './notify.js';
 import { members, users, displayName, capitalize } from './members.js';
 
 export { members, users, displayName };
 
 export const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
-export const SERVER_INFO = { name: 'agent-mailbox', version: '1.2.0' };
+export const SERVER_INFO = { name: 'agent-mailbox', version: '1.3.0' };
 
 export const LIMITS = {
   callsPerHour: 300,   // all tool calls per user and hour
@@ -279,15 +280,11 @@ export async function takeRate(db, user, bucket, limit, now) {
   return count;
 }
 
-// Prepared for push notifications (not built yet). A future version can send a push here, for example
-// to an ntfy topic. It may only say that something new has arrived, never the text.
-export async function notifyNewMessage(_env, _recipient, _message) {
-  return false;
-}
 
 // ---------------------------------------------------------------- tool logic
 
-export async function callTool(env, db, user, name, args = {}, now = Date.now()) {
+// ctx (optional): the Worker's execution context. With it, notifications are sent after the response.
+export async function callTool(env, db, user, name, args = {}, now = Date.now(), ctx = null) {
   if (!args || typeof args !== 'object') args = {};
   const tool = TOOLS.find((t) => t.name === name);
   if (!tool) throw new ToolError(`Unknown tool: ${name}`);
@@ -307,7 +304,9 @@ export async function callTool(env, db, user, name, args = {}, now = Date.now())
         .bind(user, to, text, priority, ts, ts)
         .run();
       const id = Number(res.meta?.last_row_id);
-      await notifyNewMessage(env, to, { id, sender: user, priority });
+      const notified = notifyNewMessage(env, to, { id, sender: user, priority });
+      if (ctx?.waitUntil) ctx.waitUntil(notified);
+      else await notified;
       return { sent: true, id, from: user, to, priority };
     }
 
@@ -407,7 +406,7 @@ export async function callTool(env, db, user, name, args = {}, now = Date.now())
 const rpcResult = (id, result) => ({ jsonrpc: '2.0', id, result });
 const rpcError = (id, code, message) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
 
-export async function handleRpc(env, db, user, msg, now = Date.now()) {
+export async function handleRpc(env, db, user, msg, now = Date.now(), ctx = null) {
   if (!msg || msg.jsonrpc !== '2.0' || typeof msg.method !== 'string') {
     return rpcError(msg?.id, -32600, 'Invalid request');
   }
@@ -432,7 +431,7 @@ export async function handleRpc(env, db, user, msg, now = Date.now()) {
       return rpcResult(id, { tools: toolsFor(env, user) });
     case 'tools/call': {
       try {
-        const out = await callTool(env, db, user, params.name, params.arguments || {}, now);
+        const out = await callTool(env, db, user, params.name, params.arguments || {}, now, ctx);
         return rpcResult(id, { content: [{ type: 'text', text: JSON.stringify(out, null, 2) }] });
       } catch (e) {
         if (e instanceof ToolError) {
@@ -462,7 +461,7 @@ function keyFrom(request, url) {
   return null;
 }
 
-export async function handleRequest(request, env, now = Date.now()) {
+export async function handleRequest(request, env, now = Date.now(), ctx = null) {
   const url = new URL(request.url);
   if (url.pathname === '/' || url.pathname === '/health') {
     return new Response('agent-mailbox ok\n', { headers: { 'content-type': 'text/plain; charset=utf-8' } });
@@ -472,7 +471,7 @@ export async function handleRequest(request, env, now = Date.now()) {
   const user = userForKey(env, keyFrom(request, url));
   if (!user) return json(rpcError(null, -32001, 'Wrong or missing key'), 401);
 
-  if (isFormPost(request)) return handleForm(request, env, user, url, now);
+  if (isFormPost(request)) return handleForm(request, env, user, url, now, ctx);
 
   if (request.method === 'GET' && (request.headers.get('accept') || '').includes('text/html')) {
     const lang = pickLanguage(env.LANGUAGE, request.headers.get('accept-language'));
@@ -508,7 +507,7 @@ export async function handleRequest(request, env, now = Date.now()) {
   const out = [];
   for (const m of items) {
     try {
-      const r = await handleRpc(env, db, user, m, now);
+      const r = await handleRpc(env, db, user, m, now, ctx);
       if (r) out.push(r);
     } catch (e) {
       out.push(rpcError(m?.id, -32603, 'Internal error'));
@@ -520,5 +519,5 @@ export async function handleRequest(request, env, now = Date.now()) {
 }
 
 export default {
-  fetch: (request, env) => handleRequest(request, env),
+  fetch: (request, env, ctx) => handleRequest(request, env, Date.now(), ctx),
 };

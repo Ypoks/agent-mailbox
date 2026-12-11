@@ -15,7 +15,11 @@ migrations_dir = "migrations"
 #   npx wrangler secret put KEY_ALICE
 #   npx wrangler secret put KEY_BOB
 #
+# Push notifications through ntfy (optional), one secret random topic per member:
+#   npx wrangler secret put NTFY_ALICE
+#
 # Optional variables (set them in the dashboard under Settings > Variables, or as secrets):
 #   USERS     = "alice:Alice Smith,bob"   order and display names (default: one member per KEY_<NAME>)
 #   LANGUAGE  = "en" or "sv"              language of the web page (default: the browser's language)
 #   TIMEZONE  = "Europe/Stockholm"        time zone on the web page (default: UTC, or Stockholm in Swedish)
+#   NTFY_SERVER = "https://ntfy.example.org"  your own ntfy server (default: https://ntfy.sh)

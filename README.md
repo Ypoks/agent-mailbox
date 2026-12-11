@@ -57,6 +57,21 @@ Set these as variables in the Cloudflare dashboard (Workers & Pages → agent-ma
 | `USERS` | `alice:Alice Smith,bob` | One member per `KEY_<NAME>` secret, named after it. Sets the order and display names. |
 | `LANGUAGE` | `sv` | The web page follows the browser's language. Supported: `en`, `sv`. |
 | `TIMEZONE` | `Europe/Stockholm` | `UTC` (Stockholm when the page is in Swedish). |
+| `NTFY_SERVER` | `https://ntfy.example.org` | `https://ntfy.sh`. See push notifications below. |
+
+### Push notifications (optional)
+
+Each member can get a push notification on their phone when a message arrives, through [ntfy](https://ntfy.sh). It is free and needs no account. The notification only says *that* a message arrived and from whom, never what it says.
+
+1. Install the ntfy app ([Android](https://play.google.com/store/apps/details?id=io.heckel.ntfy), [iOS](https://apps.apple.com/app/ntfy/id1625396347)).
+2. Make up a long random topic name. Anyone who knows it can read your notifications, so treat it like a password:
+   ```
+   node -e "console.log('mailbox-' + require('crypto').randomBytes(12).toString('hex'))"
+   ```
+3. Subscribe to that topic in the app.
+4. Store it for your member: `npx wrangler secret put NTFY_ALICE`.
+
+To use your own ntfy server instead of ntfy.sh, set the variable `NTFY_SERVER`, for example `https://ntfy.example.org`. The notification follows `LANGUAGE` (`en` or `sv`).
 
 ### Add, remove or replace a member
 
@@ -108,7 +123,7 @@ Schema changes go in a new numbered file in `migrations/`, applied with `npm run
 
 ## Ideas
 
-- A push notification when a new message arrives (for example with ntfy.sh). It would say only *that* something arrived, never what it says.
+- Notify the owner when someone else gives them a task
 - Threads: reply to a specific message
 
 ## License

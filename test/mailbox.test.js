@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { fakeD1 } from './d1-fake.js';
 import { handleRequest, callTool, sensitiveReason, userForKey, members, LIMITS, TOOLS } from '../src/index.js';
 import { pickLanguage } from '../src/page.js';
+import { buildNotification, notifyNewMessage, ntfyServer } from '../src/notify.js';
 
 const KEY_A = 'a'.repeat(20) + 'lice-secret-1';
 const KEY_B = 'b'.repeat(20) + 'ob-secret-2';
@@ -324,4 +325,73 @@ test('web forms: CSRF, only from the same site and with the right key', async ()
   assert.match(html, /<form method="post"/);
   assert.doesNotMatch(html, new RegExp(KEY_A));
   assert.doesNotMatch(html, /http-equiv="refresh"/);
+});
+
+// ---------------------------------------------------------------- notifications
+
+function captureFetch(t, respond = () => new Response('ok')) {
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    calls.push({ url, body: JSON.parse(init.body), headers: init.headers });
+    return respond();
+  });
+  return calls;
+}
+
+test('notifications: a new message pings the recipient through ntfy, without the text', async (t) => {
+  const calls = captureFetch(t);
+  const env = setup({ NTFY_BOB: 'bob-topic-Xy7_secret' });
+  await tool(env, KEY_A, 'send_message', { to: 'bob', text: 'The secret plan is in the doc', priority: 'high' });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, 'https://ntfy.sh/');
+  assert.equal(calls[0].body.topic, 'bob-topic-Xy7_secret');
+  assert.equal(calls[0].body.message, 'Important message from Alice');
+  assert.equal(calls[0].body.priority, 4);
+  assert.doesNotMatch(JSON.stringify(calls[0].body), /secret plan/);
+  // Alice has no topic, so a message to her sends nothing.
+  await tool(env, KEY_B, 'send_message', { to: 'alice', text: 'ok' });
+  assert.equal(calls.length, 1);
+  // A reply from the web page notifies too.
+  const { id } = await tool(env, KEY_B, 'send_message', { to: 'alice', text: 'ping' });
+  await post(env, KEY_A, { action: 'reply', id, text: 'pong' });
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].body.message, 'New message from Alice');
+});
+
+test('notifications: display names, Swedish, own server, bad settings and failures', async (t) => {
+  const env = setup({ USERS: 'alice:Åsa,bob', NTFY_BOB: 'topic-1', LANGUAGE: 'sv', NTFY_SERVER: 'https://ntfy.example.org/' });
+  const n = buildNotification(env, 'bob', { sender: 'alice', priority: 'low' });
+  assert.equal(n.url, 'https://ntfy.example.org/');
+  const body = JSON.parse(n.init.body);
+  assert.equal(body.message, 'Nytt meddelande från Åsa');
+  assert.equal(body.priority, 2);
+  assert.equal(buildNotification({ ...env, NTFY_BOB: 'not a/valid topic' }, 'bob', { sender: 'alice' }), null);
+  assert.equal(ntfyServer({ NTFY_SERVER: 'http://evil.test' }), null);
+  assert.equal(ntfyServer({}), 'https://ntfy.sh');
+  // A failing ntfy never stops the message.
+  captureFetch(t, () => { throw new Error('network down'); });
+  const r = await tool(env, KEY_A, 'send_message', { to: 'bob', text: 'still delivered' });
+  assert.equal(r.sent, true);
+  assert.equal((await tool(env, KEY_B, 'read_inbox', {})).messages[0].text, 'still delivered');
+  assert.equal(await notifyNewMessage(env, 'bob', { sender: 'alice' }, async () => new Response('no', { status: 500 })), false);
+});
+
+test('notifications: with an execution context they are sent with waitUntil', async (t) => {
+  captureFetch(t);
+  const env = setup({ NTFY_BOB: 'topic-2' });
+  const waited = [];
+  const ctx = { waitUntil: (p) => waited.push(p) };
+  const res = await handleRequest(
+    new Request(`https://x.test/mcp/${KEY_A}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'send_message', arguments: { to: 'bob', text: 'hi' } } }),
+    }),
+    env,
+    T0,
+    ctx,
+  );
+  assert.equal(res.status, 200);
+  assert.equal(waited.length, 1);
+  assert.equal(await waited[0], true);
 });

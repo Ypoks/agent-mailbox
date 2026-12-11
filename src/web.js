@@ -34,7 +34,7 @@ function back(where, params) {
   });
 }
 
-export async function handleForm(request, env, user, url, now = Date.now()) {
+export async function handleForm(request, env, user, url, now = Date.now(), ctx = null) {
   if (!sameOrigin(request, url)) return new Response('Forbidden: the form must be sent from this page.\n', { status: 403 });
   let form;
   try {
@@ -51,7 +51,7 @@ export async function handleForm(request, env, user, url, now = Date.now()) {
         const id = Number(field(form, 'id'));
         const row = Number.isInteger(id) && id > 0 ? await db.prepare('SELECT sender, recipient, status FROM messages WHERE id = ?').bind(id).first() : null;
         if (!row || row.recipient !== user) throw new ToolError(`No message ${field(form, 'id')} in your inbox.`);
-        await callTool(env, db, user, 'send_message', { to: row.sender, text: field(form, 'text') }, now);
+        await callTool(env, db, user, 'send_message', { to: row.sender, text: field(form, 'text') }, now, ctx);
         if (row.status === 'unread') await callTool(env, db, user, 'mark_message', { id, status: 'read' }, now);
         return back(where, { ok: 'sent' });
       }
@@ -60,7 +60,7 @@ export async function handleForm(request, env, user, url, now = Date.now()) {
           to: field(form, 'to'),
           text: field(form, 'text'),
           priority: optional(field(form, 'priority')),
-        }, now);
+        }, now, ctx);
         return back(where, { ok: 'sent' });
       case 'mark':
         await callTool(env, db, user, 'mark_message', {
