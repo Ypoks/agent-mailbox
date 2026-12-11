@@ -1,7 +1,5 @@
-# Copy this file to .dev.vars for local development (npm run dev). .dev.vars is never committed.
-# One KEY_<NAME> per person, at least 24 random characters. Generate one with:
-#   node -e "console.log(require('crypto').randomBytes(24).toString('base64url'))"
+# Secrets: one KEY_<NAME> per member, at least 24 random characters. The name decides the member's id (KEY_ALICE -> alice).
+# The Deploy to Cloudflare button asks for these. For local development, copy this file to .dev.vars (never committed).
+# Generate a key with: node -e "console.log(require('crypto').randomBytes(24).toString('base64url'))"
 KEY_ALICE=
 KEY_BOB=
-# Optional: a secret ntfy topic per person for push notifications.
-# NTFY_ALICE=

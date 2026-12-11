@@ -1,0 +1,34 @@
+// The Deploy to Cloudflare button reads package.json, .dev.vars.example and wrangler.toml. Keep them consistent.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { SERVER_INFO } from '../src/index.js';
+
+const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+const pkg = JSON.parse(read('package.json'));
+
+test('deploy button: every secret it asks for has a description and is a valid member key', () => {
+  const secrets = read('.dev.vars.example')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l && !l.startsWith('#'))
+    .map((l) => l.split('=')[0]);
+  assert.deepEqual(secrets, ['KEY_ALICE', 'KEY_BOB']);
+  for (const s of secrets) {
+    assert.match(s, /^KEY_[A-Z0-9_]{1,32}$/);
+    assert.ok(pkg.cloudflare.bindings[s]?.description, `${s} has a description`);
+  }
+  // No real values in the example file.
+  assert.doesNotMatch(read('.dev.vars.example'), /^KEY_\w+=\S/m);
+});
+
+test('deploy button: the deploy command creates the tables, wrangler.toml has no ids', () => {
+  assert.match(pkg.scripts.deploy, /wrangler deploy/);
+  assert.match(pkg.scripts.deploy, /d1 migrations apply DB --remote/);
+  assert.ok(pkg.cloudflare.bindings.DB.description);
+  const toml = read('wrangler.toml');
+  assert.match(toml, /binding = "DB"/);
+  assert.doesNotMatch(toml, /database_id/);
+  assert.equal(pkg.version, SERVER_INFO.version);
+  assert.match(read('README.md'), /deploy\.workers\.cloudflare\.com\/\?url=https:\/\/github\.com\/Ypoks\/agent-mailbox/);
+});

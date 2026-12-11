@@ -12,7 +12,7 @@ import { members, users, displayName, capitalize } from './members.js';
 export { members, users, displayName };
 
 export const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
-export const SERVER_INFO = { name: 'agent-mailbox', version: '1.3.0' };
+export const SERVER_INFO = { name: 'agent-mailbox', version: '1.4.0' };
 
 export const LIMITS = {
   callsPerHour: 300,   // all tool calls per user and hour
