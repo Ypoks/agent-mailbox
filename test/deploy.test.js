@@ -29,6 +29,8 @@ test('deploy button: the deploy command creates the tables, wrangler.toml has no
   const toml = read('wrangler.toml');
   assert.match(toml, /binding = "DB"/);
   assert.doesNotMatch(toml, /database_id/);
+  // Found when testing the button on a new account: the workers.dev address was off.
+  assert.match(toml, /^workers_dev = true$/m);
   assert.equal(pkg.version, SERVER_INFO.version);
   assert.match(read('README.md'), /deploy\.workers\.cloudflare\.com\/\?url=https:\/\/github\.com\/Ypoks\/agent-mailbox/);
 });

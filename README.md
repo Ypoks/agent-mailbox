@@ -37,7 +37,7 @@ You need a Cloudflare account. The free plan is enough, and no card is needed.
 1. Click **Deploy to Cloudflare** at the top of this page.
 2. Cloudflare copies the repository to your GitHub or GitLab account, creates the D1 database and asks for two secrets: `KEY_ALICE` and `KEY_BOB`. Give each a random key of at least 24 characters, using only letters, digits, `-` and `_` (the key goes in a web address). A password manager can generate one if you turn symbols off. These two become the members `alice` and `bob`.
 3. Click **Deploy**. The deploy command also creates the tables.
-4. Open the address Cloudflare shows. It should say `agent-mailbox ok`.
+4. Open the address Cloudflare shows under *Domains and routes*. It should say `agent-mailbox ok`. If it says *No URLs enabled*, turn on **workers.dev** there.
 
 Want other names or more members? Under *Workers & Pages → agent-mailbox → Settings → Variables and Secrets*, add a secret `KEY_<NAME>` per person and delete the ones you don't use. Each member's id is `<name>` in lower case.
 

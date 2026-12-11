@@ -2,6 +2,9 @@ name = "agent-mailbox"
 main = "src/index.js"
 compatibility_date = "2026-12-01"
 
+# Serve the Worker on <name>.<your-subdomain>.workers.dev. New accounts can have this off by default.
+workers_dev = true
+
 # Keep variables set in the Cloudflare dashboard (USERS, LANGUAGE, TIMEZONE) when you deploy.
 keep_vars = true
 
