@@ -1,0 +1,6 @@
+node_modules/
+.wrangler/
+.dev.vars
+*.log
+# Your own notes about your deployment (names, accounts). Never committed.
+*.local.md

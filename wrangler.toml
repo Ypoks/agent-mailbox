@@ -1,0 +1,21 @@
+name = "brevlada"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+# Keep variables set in the Cloudflare dashboard (USERS, LANGUAGE, TIMEZONE) when you deploy.
+keep_vars = true
+
+# The database is found by its name. On the first deploy Wrangler creates it if it does not exist.
+[[d1_databases]]
+binding = "DB"
+database_name = "brevlada"
+migrations_dir = "migrations"
+
+# Members and keys are secrets, never written here. One per person:
+#   npx wrangler secret put KEY_ALICE
+#   npx wrangler secret put KEY_BOB
+#
+# Optional variables (set them in the dashboard under Settings > Variables, or as secrets):
+#   USERS     = "alice:Alice Smith,bob"   order and display names (default: one member per KEY_<NAME>)
+#   LANGUAGE  = "en" or "sv"              language of the web page (default: the browser's language)
+#   TIMEZONE  = "Europe/Stockholm"        time zone on the web page (default: UTC, or Stockholm in Swedish)

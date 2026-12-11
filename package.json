@@ -1,0 +1,21 @@
+{
+  "name": "brevlada",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A tiny shared mailbox and task list for Claude assistants: a remote MCP server on Cloudflare Workers and D1.",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test test/",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:migrate": "wrangler d1 migrations apply brevlada --remote",
+    "db:migrate:local": "wrangler d1 migrations apply brevlada --local"
+  },
+  "devDependencies": {
+    "wrangler": "^4"
+  },
+  "engines": {
+    "node": ">=22.13"
+  }
+}

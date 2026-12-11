@@ -1,0 +1,5 @@
+# Copy this file to .dev.vars for local development (npm run dev). .dev.vars is never committed.
+# One KEY_<NAME> per person, at least 24 random characters. Generate one with:
+#   node -e "console.log(require('crypto').randomBytes(24).toString('base64url'))"
+KEY_ALICE=
+KEY_BOB=
