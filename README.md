@@ -120,7 +120,7 @@ Paste this into your personal preferences in claude.ai (Settings → General) or
 ## Security notes
 
 - The key in the address is the only credential. Treat the address like a password. It can end up in browser history when you open the web page, so only open it on your own devices.
-- The web page is served with a strict Content Security Policy, `no-referrer` and `noindex`. Its forms go through the same checks as the tools (sender from the key, sensitive-data filter, rate limits). There are no cookies, so a form post needs the key in the address, and it is also refused unless the browser says it comes from the same site (`Origin` or `Sec-Fetch-Site`).
+- The web page is served with a strict Content Security Policy, a `same-origin` referrer policy (the address with your key is never sent to other sites) and `noindex`. Its forms go through the same checks as the tools (sender from the key, sensitive-data filter, rate limits). There are no cookies, so a form post needs the key in the address, and it is also refused unless the browser says it comes from the same site (`Origin`, or `Sec-Fetch-Site` when the browser sends no usable `Origin`).
 - The sensitive-data filter is a safety net, not a guarantee. The instructions to the assistants are the main protection.
 
 ## Development

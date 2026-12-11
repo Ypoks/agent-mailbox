@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { SERVER_INFO } from '../src/index.js';
+import { SERVER_INFO } from '../src/mailbox.js';
 
 const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 const pkg = JSON.parse(read('package.json'));
@@ -31,4 +31,11 @@ test('deploy button: the deploy command creates the tables, wrangler.toml has no
   assert.doesNotMatch(toml, /database_id/);
   assert.equal(pkg.version, SERVER_INFO.version);
   assert.match(read('README.md'), /deploy\.workers\.cloudflare\.com\/\?url=https:\/\/github\.com\/Ypoks\/agent-mailbox/);
+});
+
+test('the Worker entry point exports only the handler (the Workers runtime refuses other exports)', async () => {
+  const entry = await import('../src/index.js');
+  assert.deepEqual(Object.keys(entry), ['default']);
+  assert.equal(typeof entry.default.fetch, 'function');
+  assert.match(read('wrangler.toml'), /^main = "src\/index.js"$/m);
 });

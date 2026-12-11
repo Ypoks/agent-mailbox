@@ -3,9 +3,9 @@
 // the sensitive-data filter and the rate limits apply.
 //
 // CSRF: there are no cookies, and the key in the address is needed to post at all. On top of that, a form post is only
-// accepted when the browser says it comes from this same site (Origin, or Sec-Fetch-Site when Origin is missing).
+// accepted when the browser says it comes from this same site (Origin, or Sec-Fetch-Site when Origin is missing or null).
 
-import { callTool, ToolError } from './index.js';
+import { callTool, ToolError } from './mailbox.js';
 
 export const FORM_TYPE = 'application/x-www-form-urlencoded';
 
@@ -13,9 +13,11 @@ export function isFormPost(request) {
   return request.method === 'POST' && (request.headers.get('content-type') || '').toLowerCase().startsWith(FORM_TYPE);
 }
 
+// Origin must be this site. Browsers send "Origin: null" in some cases (privacy settings, a no-referrer policy);
+// then, and when Origin is missing, the browser's own Sec-Fetch-Site must say same-origin.
 export function sameOrigin(request, url) {
   const origin = request.headers.get('origin');
-  if (origin) return origin === url.origin;
+  if (origin && origin !== 'null') return origin === url.origin;
   return request.headers.get('sec-fetch-site') === 'same-origin';
 }
 
@@ -30,7 +32,7 @@ function back(where, params) {
   const q = new URLSearchParams(params).toString();
   return new Response(null, {
     status: 303,
-    headers: { location: `?${q}#${where}`, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' },
+    headers: { location: `?${q}#${where}`, 'cache-control': 'no-store', 'referrer-policy': 'same-origin' },
   });
 }
 

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeD1 } from './d1-fake.js';
-import { handleRequest, callTool, sensitiveReason, userForKey, members, LIMITS, TOOLS } from '../src/index.js';
+import { handleRequest, callTool, sensitiveReason, userForKey, members, LIMITS, TOOLS } from '../src/mailbox.js';
 import { pickLanguage } from '../src/page.js';
 import { buildNotification, notifyNewMessage, ntfyServer } from '../src/notify.js';
 
@@ -206,7 +206,7 @@ test('web page: the browser gets HTML with inbox and tasks, text is escaped, a w
   const res = await get(KEY_A, 'text/html,application/xhtml+xml');
   assert.equal(res.status, 200);
   assert.match(res.headers.get('content-type'), /text\/html/);
-  assert.equal(res.headers.get('referrer-policy'), 'no-referrer');
+  assert.equal(res.headers.get('referrer-policy'), 'same-origin');
   assert.equal(res.headers.get('content-language'), 'en');
   const html = await res.text();
   assert.match(html, /<html lang="en">/);
@@ -316,8 +316,12 @@ test('web forms: CSRF, only from the same site and with the right key', async ()
   assert.equal((await post(env, KEY_A, { action: 'send', to: 'bob', text: 'x' }, {})).status, 403);
   assert.equal((await post(env, KEY_A, { action: 'send', to: 'bob', text: 'x' }, { 'sec-fetch-site': 'cross-site' })).status, 403);
   assert.equal((await post(env, KEY_A, { action: 'send', to: 'bob', text: 'ok' }, { 'sec-fetch-site': 'same-origin' })).status, 303);
+  // Real browsers can send "Origin: null" (found in the local wrangler dev test): only Sec-Fetch-Site may vouch then.
+  assert.equal((await post(env, KEY_A, { action: 'send', to: 'bob', text: 'x' }, { origin: 'null' })).status, 403);
+  assert.equal((await post(env, KEY_A, { action: 'send', to: 'bob', text: 'x' }, { origin: 'null', 'sec-fetch-site': 'cross-site' })).status, 403);
+  assert.equal((await post(env, KEY_A, { action: 'send', to: 'bob', text: 'ok 2' }, { origin: 'null', 'sec-fetch-site': 'same-origin' })).status, 303);
   assert.equal((await post(env, 'wrong-key-that-is-long-enough-123', { action: 'send', to: 'bob', text: 'x' })).status, 401);
-  assert.equal((await tool(env, KEY_B, 'read_inbox', {})).messages.length, 1);
+  assert.equal((await tool(env, KEY_B, 'read_inbox', {})).messages.length, 2);
   // The page has forms without an action (they post back to the same address) and the CSP allows only that.
   const res = await handleRequest(new Request(`https://x.test/mcp/${KEY_A}`, { headers: { accept: 'text/html' } }), env, T0);
   assert.match(res.headers.get('content-security-policy'), /form-action 'self'/);

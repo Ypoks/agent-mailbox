@@ -3,7 +3,7 @@
 // the same address and are handled in web.js.
 
 import { displayName, members } from './members.js';
-import { LIMITS } from './index.js';
+import { LIMITS } from './mailbox.js';
 
 export const LANGUAGES = ['en', 'sv'];
 
@@ -244,7 +244,7 @@ export async function renderPage(env, user, { now = Date.now(), lang = 'en', not
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<meta name="referrer" content="no-referrer">
+<meta name="referrer" content="same-origin">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Crect x=%222%22 y=%224%22 width=%2220%22 height=%2216%22 rx=%223%22 fill=%22%23a8461f%22/%3E%3Cpath d=%22m3 7 9 6 9-6%22 fill=%22none%22 stroke=%22%23fffdf9%22 stroke-width=%222%22/%3E%3C/svg%3E">
 <title>${unread ? `(${unread}) ` : ''}Agent Mailbox · ${name(user)}</title>
