@@ -39,3 +39,13 @@ test('the Worker entry point exports only the handler (the Workers runtime refus
   assert.equal(typeof entry.default.fetch, 'function');
   assert.match(read('wrangler.toml'), /^main = "src\/index.js"$/m);
 });
+
+test('a key with symbols does not work, and the docs say so', async () => {
+  const { userForKey, handleRequest } = await import('../src/mailbox.js');
+  const env = { KEY_ALICE: 'abc!def#ghi$jkl%mno^pqr&stu', DB: {} };
+  assert.equal(userForKey(env, env.KEY_ALICE), 'alice'); // the comparison itself works...
+  const res = await handleRequest(new Request(`https://x.test/mcp/${encodeURIComponent(env.KEY_ALICE)}`, { method: 'POST', body: '{}' }), env);
+  assert.equal(res.status, 401); // ...but such a key cannot be used in the address
+  assert.match(read('README.md'), /only letters, digits, `-` and `_`/);
+  assert.match(pkg.cloudflare.bindings.KEY_ALICE.description, /only letters, digits/);
+});

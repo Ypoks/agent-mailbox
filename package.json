@@ -25,10 +25,10 @@
   "cloudflare": {
     "bindings": {
       "KEY_ALICE": {
-        "description": "The secret key of the first member. The name decides the member's id: `KEY_ALICE` becomes `alice`. Use at least 24 random characters, for example from a password manager, and keep it secret: whoever has it **is** that member. You can rename or add members later under *Settings → Variables and Secrets* (one `KEY_<NAME>` per person)."
+        "description": "The secret key of the first member. The name decides the member's id: `KEY_ALICE` becomes `alice`. Use at least 24 random characters, only letters, digits, `-` and `_` (it goes in a web address; turn symbols off in your password manager), and keep it secret: whoever has it **is** that member. You can rename or add members later under *Settings → Variables and Secrets* (one `KEY_<NAME>` per person)."
       },
       "KEY_BOB": {
-        "description": "The secret key of the second member (`bob`). At least 24 random characters, different from the first."
+        "description": "The secret key of the second member (`bob`). At least 24 random characters, only letters, digits, `-` and `_`, different from the first."
       },
       "DB": {
         "description": "The D1 database for messages, tasks and rate limits. The tables are created by the deploy command."
