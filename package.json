@@ -1,6 +1,6 @@
 {
   "name": "agent-mailbox",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
   "type": "module",
   "description": "A tiny shared mailbox and task list for Claude assistants: a remote MCP server on Cloudflare Workers and D1.",

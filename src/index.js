@@ -6,13 +6,13 @@
 
 import { renderPage, pickLanguage } from './page.js';
 import { isFormPost, handleForm } from './web.js';
-import { notifyNewMessage } from './notify.js';
+import { notifyNewMessage, notifyTaskAssigned } from './notify.js';
 import { members, users, displayName, capitalize } from './members.js';
 
 export { members, users, displayName };
 
 export const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
-export const SERVER_INFO = { name: 'agent-mailbox', version: '1.4.0' };
+export const SERVER_INFO = { name: 'agent-mailbox', version: '1.5.0' };
 
 export const LIMITS = {
   callsPerHour: 300,   // all tool calls per user and hour
@@ -283,6 +283,12 @@ export async function takeRate(db, user, bucket, limit, now) {
 
 // ---------------------------------------------------------------- tool logic
 
+// Runs a notification after the response when the Worker gives us waitUntil, otherwise right away.
+async function later(ctx, promise) {
+  if (ctx?.waitUntil) ctx.waitUntil(promise);
+  else await promise;
+}
+
 // ctx (optional): the Worker's execution context. With it, notifications are sent after the response.
 export async function callTool(env, db, user, name, args = {}, now = Date.now(), ctx = null) {
   if (!args || typeof args !== 'object') args = {};
@@ -304,9 +310,7 @@ export async function callTool(env, db, user, name, args = {}, now = Date.now(),
         .bind(user, to, text, priority, ts, ts)
         .run();
       const id = Number(res.meta?.last_row_id);
-      const notified = notifyNewMessage(env, to, { id, sender: user, priority });
-      if (ctx?.waitUntil) ctx.waitUntil(notified);
-      else await notified;
+      await later(ctx, notifyNewMessage(env, to, { id, sender: user, priority }));
       return { sent: true, id, from: user, to, priority };
     }
 
@@ -355,7 +359,9 @@ export async function callTool(env, db, user, name, args = {}, now = Date.now(),
         .prepare('INSERT INTO tasks (title, owner, status, note, created_by, updated_by, created_at, updated_at) VALUES (?, ?, \'open\', ?, ?, ?, ?, ?)')
         .bind(title, owner, note, user, user, ts, ts)
         .run();
-      return { id: Number(res.meta?.last_row_id), title, owner, status: 'open', note };
+      const id = Number(res.meta?.last_row_id);
+      if (owner && owner !== user) await later(ctx, notifyTaskAssigned(env, owner, { id, sender: user }));
+      return { id, title, owner, status: 'open', note };
     }
 
     case 'list_tasks': {
@@ -376,14 +382,16 @@ export async function callTool(env, db, user, name, args = {}, now = Date.now(),
 
     case 'update_task': {
       const id = checkId(args.id);
-      const row = await db.prepare('SELECT id FROM tasks WHERE id = ?').bind(id).first();
+      const row = await db.prepare('SELECT id, owner FROM tasks WHERE id = ?').bind(id).first();
       if (!row) throw new ToolError(`No task ${id}.`);
       const sets = [];
       const binds = [];
       if (args.title !== undefined) { sets.push('title = ?'); binds.push(checkText('title', args.title, LIMITS.titleMax, true)); }
+      let newOwner;
       if (args.owner !== undefined) {
+        newOwner = args.owner === null || args.owner === '' ? null : checkUser(env, args.owner, 'owner');
         sets.push('owner = ?');
-        binds.push(args.owner === null || args.owner === '' ? null : checkUser(env, args.owner, 'owner'));
+        binds.push(newOwner);
       }
       if (args.status !== undefined) {
         const s = String(args.status);
@@ -395,6 +403,8 @@ export async function callTool(env, db, user, name, args = {}, now = Date.now(),
       sets.push('updated_by = ?', 'updated_at = ?');
       binds.push(user, ts, id);
       await db.prepare(`UPDATE tasks SET ${sets.join(', ')} WHERE id = ?`).bind(...binds).run();
+      // Someone else has just been made the owner: tell them.
+      if (newOwner && newOwner !== user && newOwner !== row.owner) await later(ctx, notifyTaskAssigned(env, newOwner, { id, sender: user }));
       return await db.prepare('SELECT id, title, owner, status, note, created_by, updated_by, created_at, updated_at FROM tasks WHERE id = ?').bind(id).first();
     }
   }

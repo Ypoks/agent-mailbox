@@ -75,7 +75,7 @@ Set these as variables in the Cloudflare dashboard (Workers & Pages → agent-ma
 
 ### Push notifications (optional)
 
-Each member can get a push notification on their phone when a message arrives, through [ntfy](https://ntfy.sh). It is free and needs no account. The notification only says *that* a message arrived and from whom, never what it says.
+Each member can get a push notification on their phone through [ntfy](https://ntfy.sh) when a message arrives, or when someone else gives them a task. It is free and needs no account. The notification only says *what happened* and who did it, never the text of the message or the task.
 
 1. Install the ntfy app ([Android](https://play.google.com/store/apps/details?id=io.heckel.ntfy), [iOS](https://apps.apple.com/app/ntfy/id1625396347)).
 2. Make up a long random topic name. Anyone who knows it can read your notifications, so treat it like a password:
@@ -137,7 +137,6 @@ Schema changes go in a new numbered file in `migrations/`. `npm run deploy` appl
 
 ## Ideas
 
-- Notify the owner when someone else gives them a task
 - Threads: reply to a specific message
 
 ## License

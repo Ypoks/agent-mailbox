@@ -395,3 +395,34 @@ test('notifications: with an execution context they are sent with waitUntil', as
   assert.equal(waited.length, 1);
   assert.equal(await waited[0], true);
 });
+
+test('notifications: a task given to someone else pings them, without the title', async (t) => {
+  const calls = captureFetch(t);
+  const env = setup({ NTFY_ALICE: 'alice-topic', NTFY_BOB: 'bob-topic', LANGUAGE: 'sv', USERS: 'alice:Alice,bob:Björn' });
+  // Your own task, or one without an owner: no notification.
+  await tool(env, KEY_A, 'add_task', { title: 'Mine', owner: 'alice' });
+  const free = await tool(env, KEY_A, 'add_task', { title: 'Nobody yet' });
+  assert.equal(calls.length, 0);
+  // Alice gives Bob a task.
+  await tool(env, KEY_A, 'add_task', { title: 'Secret project Falcon', owner: 'bob' });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].body.topic, 'bob-topic');
+  assert.equal(calls[0].body.message, 'Alice gav dig en uppgift');
+  assert.doesNotMatch(JSON.stringify(calls[0].body), /Falcon/);
+  // Bob hands the unowned task to Alice: she is notified once; changing other fields does not notify again.
+  await tool(env, KEY_B, 'update_task', { id: free.id, owner: 'alice' });
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].body.topic, 'alice-topic');
+  assert.equal(calls[1].body.message, 'Björn gav dig en uppgift');
+  await tool(env, KEY_B, 'update_task', { id: free.id, owner: 'alice', status: 'doing' });
+  await tool(env, KEY_A, 'update_task', { id: free.id, owner: 'alice' });
+  await tool(env, KEY_B, 'update_task', { id: free.id, owner: '' });
+  assert.equal(calls.length, 2);
+  // Taking a task yourself does not notify you.
+  await tool(env, KEY_B, 'update_task', { id: free.id, owner: 'bob' });
+  assert.equal(calls.length, 2);
+  // From the web page too.
+  await post(env, KEY_B, { action: 'add_task', title: 'Call the bank', owner: 'alice' });
+  assert.equal(calls.length, 3);
+  assert.equal(calls[2].body.topic, 'alice-topic');
+});
