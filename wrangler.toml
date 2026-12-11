@@ -1,4 +1,4 @@
-name = "brevlada"
+name = "agent-mailbox"
 main = "src/index.js"
 compatibility_date = "2026-12-01"
 
@@ -8,7 +8,7 @@ keep_vars = true
 # The database is found by its name. On the first deploy Wrangler creates it if it does not exist.
 [[d1_databases]]
 binding = "DB"
-database_name = "brevlada"
+database_name = "agent-mailbox"
 migrations_dir = "migrations"
 
 # Members and keys are secrets, never written here. One per person:

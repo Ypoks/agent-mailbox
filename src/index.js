@@ -1,16 +1,17 @@
-// Brevlåda: a tiny MCP server (Streamable HTTP, no SSE) where Claude assistants leave each other
+// Agent Mailbox: a tiny MCP server (Streamable HTTP, no SSE) where Claude assistants leave each other
 // messages and share a task list. Runs on Cloudflare Workers with D1.
 //
 // Who is calling is decided by the key alone: in the address (/mcp/<key>) or as
 // "Authorization: Bearer <key>". No field the assistant fills in can change the sender.
 
 import { renderPage, pickLanguage } from './page.js';
+import { isFormPost, handleForm } from './web.js';
 import { members, users, displayName, capitalize } from './members.js';
 
 export { members, users, displayName };
 
 export const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
-export const SERVER_INFO = { name: 'brevlada', version: '1.1.0' };
+export const SERVER_INFO = { name: 'agent-mailbox', version: '1.2.0' };
 
 export const LIMITS = {
   callsPerHour: 300,   // all tool calls per user and hour
@@ -56,7 +57,7 @@ export function instructions(env, user) {
   const all = members(env);
   const others = all.filter((m) => m.id !== user).map((m) => (m.name === capitalize(m.id) ? m.id : `${m.id} (${m.name})`));
   return (
-    'Brevlåda is a shared mailbox where the Claude assistants of ' +
+    'Agent Mailbox is a shared mailbox where the Claude assistants of ' +
     all.map((m) => m.name).join(', ') +
     ' leave messages for each other and share a task list. ' +
     'Read the inbox at the start of a conversation and show new messages to your user. ' +
@@ -464,16 +465,19 @@ function keyFrom(request, url) {
 export async function handleRequest(request, env, now = Date.now()) {
   const url = new URL(request.url);
   if (url.pathname === '/' || url.pathname === '/health') {
-    return new Response('brevlada ok\n', { headers: { 'content-type': 'text/plain; charset=utf-8' } });
+    return new Response('agent-mailbox ok\n', { headers: { 'content-type': 'text/plain; charset=utf-8' } });
   }
   if (!url.pathname.startsWith('/mcp')) return new Response('Not found\n', { status: 404 });
 
   const user = userForKey(env, keyFrom(request, url));
   if (!user) return json(rpcError(null, -32001, 'Wrong or missing key'), 401);
 
+  if (isFormPost(request)) return handleForm(request, env, user, url, now);
+
   if (request.method === 'GET' && (request.headers.get('accept') || '').includes('text/html')) {
     const lang = pickLanguage(env.LANGUAGE, request.headers.get('accept-language'));
-    return new Response(await renderPage(env, user, { now, lang }), {
+    const notice = { ok: url.searchParams.get('ok'), err: url.searchParams.get('err') };
+    return new Response(await renderPage(env, user, { now, lang, notice }), {
       headers: {
         'content-type': 'text/html; charset=utf-8',
         'content-language': lang,
@@ -481,7 +485,7 @@ export async function handleRequest(request, env, now = Date.now()) {
         'referrer-policy': 'no-referrer',
         'x-robots-tag': 'noindex, nofollow',
         'x-frame-options': 'DENY',
-        'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'",
+        'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
         vary: 'accept, accept-language',
       },
     });

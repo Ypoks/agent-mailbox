@@ -246,3 +246,82 @@ test('pickLanguage follows q values and falls back to English', () => {
   assert.equal(pickLanguage('SV', 'en'), 'sv');
   assert.equal(pickLanguage('fr', 'sv'), 'sv');
 });
+
+// ---------------------------------------------------------------- forms on the web page
+
+async function post(env, key, fields, headers = { origin: 'https://x.test' }) {
+  return handleRequest(
+    new Request(`https://x.test/mcp/${key}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', ...headers },
+      body: new URLSearchParams(fields).toString(),
+    }),
+    env,
+    T0,
+  );
+}
+
+test('web forms: reply marks the message read, mark and task buttons work, redirect is 303 without the key', async () => {
+  const env = setup();
+  const { id } = await tool(env, KEY_B, 'send_message', { to: 'alice', text: 'Lunch on Friday?' });
+  const r = await post(env, KEY_A, { action: 'reply', id, text: 'Yes, 12:00' });
+  assert.equal(r.status, 303);
+  assert.equal(r.headers.get('location'), '?ok=sent#inbox');
+  const bobInbox = await tool(env, KEY_B, 'read_inbox', {});
+  assert.equal(bobInbox.messages[0].text, 'Yes, 12:00');
+  assert.equal(bobInbox.messages[0].from, 'alice');
+  assert.equal((await tool(env, KEY_B, 'list_sent', {})).messages[0].status, 'read');
+
+  await post(env, KEY_A, { action: 'mark', id, status: 'done', note: 'Booked' });
+  const sent = (await tool(env, KEY_B, 'list_sent', {})).messages[0];
+  assert.equal(sent.status, 'done');
+  assert.equal(sent.status_note, 'Booked');
+
+  assert.equal((await post(env, KEY_A, { action: 'send', to: 'bob', text: 'Hello', priority: 'high' })).status, 303);
+  assert.equal((await tool(env, KEY_B, 'read_inbox', {})).messages[0].priority, 'high');
+
+  await post(env, KEY_A, { action: 'add_task', title: 'Buy coffee', owner: '', note: '' });
+  const task = (await tool(env, KEY_A, 'list_tasks', {})).tasks[0];
+  assert.equal(task.title, 'Buy coffee');
+  assert.equal(task.owner, null);
+  await post(env, KEY_B, { action: 'task_status', id: task.id, status: 'done' });
+  const done = (await tool(env, KEY_A, 'list_tasks', { status: 'all' })).tasks[0];
+  assert.equal(done.status, 'done');
+  assert.equal(done.updated_by, 'bob');
+});
+
+test('web forms: same checks as the tools, errors come back as a notice', async () => {
+  const env = setup();
+  const { id } = await tool(env, KEY_B, 'send_message', { to: 'alice', text: 'Hi' });
+  // Bob cannot reply to or mark a message in Alice's inbox.
+  assert.match((await post(env, KEY_B, { action: 'reply', id, text: 'x' })).headers.get('location'), /^\?err=No\+message/);
+  assert.match((await post(env, KEY_B, { action: 'mark', id, status: 'done' })).headers.get('location'), /err=/);
+  // The sensitive-data filter applies.
+  const blocked = await post(env, KEY_A, { action: 'reply', id, text: 'password: hunter22' });
+  assert.match(decodeURIComponent(blocked.headers.get('location')), /Blocked/);
+  assert.equal((await tool(env, KEY_B, 'read_inbox', {})).messages.length, 0);
+  // The notice is shown on the page, escaped.
+  const page = await handleRequest(new Request(`https://x.test/mcp/${KEY_A}?err=%3Cscript%3Ex`, { headers: { accept: 'text/html' } }), env, T0);
+  const html = await page.text();
+  assert.match(html, /Not saved: &lt;script&gt;x/);
+  assert.doesNotMatch(html, /<script>/);
+  assert.match(await (await handleRequest(new Request(`https://x.test/mcp/${KEY_A}?ok=sent`, { headers: { accept: 'text/html' } }), env, T0)).text(), /Message sent\./);
+  assert.match((await post(env, KEY_A, { action: 'explode' })).headers.get('location'), /Unknown\+action/);
+});
+
+test('web forms: CSRF, only from the same site and with the right key', async () => {
+  const env = setup();
+  assert.equal((await post(env, KEY_A, { action: 'send', to: 'bob', text: 'x' }, { origin: 'https://evil.test' })).status, 403);
+  assert.equal((await post(env, KEY_A, { action: 'send', to: 'bob', text: 'x' }, {})).status, 403);
+  assert.equal((await post(env, KEY_A, { action: 'send', to: 'bob', text: 'x' }, { 'sec-fetch-site': 'cross-site' })).status, 403);
+  assert.equal((await post(env, KEY_A, { action: 'send', to: 'bob', text: 'ok' }, { 'sec-fetch-site': 'same-origin' })).status, 303);
+  assert.equal((await post(env, 'wrong-key-that-is-long-enough-123', { action: 'send', to: 'bob', text: 'x' })).status, 401);
+  assert.equal((await tool(env, KEY_B, 'read_inbox', {})).messages.length, 1);
+  // The page has forms without an action (they post back to the same address) and the CSP allows only that.
+  const res = await handleRequest(new Request(`https://x.test/mcp/${KEY_A}`, { headers: { accept: 'text/html' } }), env, T0);
+  assert.match(res.headers.get('content-security-policy'), /form-action 'self'/);
+  const html = await res.text();
+  assert.match(html, /<form method="post"/);
+  assert.doesNotMatch(html, new RegExp(KEY_A));
+  assert.doesNotMatch(html, /http-equiv="refresh"/);
+});
