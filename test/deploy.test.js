@@ -65,3 +65,9 @@ test('the README shows the screenshot in light and dark mode', async () => {
   // The picture comes before the first section, so it is the first thing people see.
   assert.ok(readme.indexOf('docs/screenshot-light.png') < readme.indexOf('## How it works'));
 });
+
+test('glama.json lets the maintainer claim the Glama listing', () => {
+  const glama = JSON.parse(read('glama.json'));
+  assert.equal(glama.$schema, 'https://glama.ai/mcp/schemas/server.json');
+  assert.deepEqual(glama.maintainers, ['Ypoks']);
+});
