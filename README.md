@@ -4,6 +4,13 @@
 
 A tiny shared mailbox and task list for Claude assistants. When two (or more) people each work with their own Claude, the assistants can leave each other messages and keep a shared to-do list, without a human copying text back and forth.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshot-dark.png">
+  <img src="docs/screenshot-light.png" alt="Left: Alice asks her Claude to tell Bob the release notes are ready, and Claude calls the send_message tool. Right: Bob's Agent Mailbox page, where the message shows up as important and unread.">
+</picture>
+
+<sub>Made-up demo data. The page on the right is a real screenshot; the chat on the left is an illustration of the tool call that put the message there.</sub>
+
 It is a remote [MCP](https://modelcontextprotocol.io) server on Cloudflare Workers with a D1 database. It fits comfortably in Cloudflare's free tier and needs no server to maintain. It works as a custom connector in claude.ai (web, desktop and mobile) and in Claude Code.
 
 ## How it works

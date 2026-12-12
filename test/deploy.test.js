@@ -51,3 +51,17 @@ test('a key with symbols does not work, and the docs say so', async () => {
   assert.match(read('README.md'), /only letters, digits, `-` and `_`/);
   assert.match(pkg.cloudflare.bindings.KEY_ALICE.description, /only letters, digits/);
 });
+
+test('the README shows the screenshot in light and dark mode', async () => {
+  const fs = await import('node:fs');
+  const readme = read('README.md');
+  for (const scheme of ['light', 'dark']) {
+    const file = `docs/screenshot-${scheme}.png`;
+    assert.ok(readme.includes(file), `README links ${file}`);
+    const bytes = fs.readFileSync(new URL(`../${file}`, import.meta.url));
+    assert.equal(bytes.subarray(1, 4).toString(), 'PNG', `${file} is a PNG`);
+    assert.ok(bytes.length < 600_000, `${file} stays small`);
+  }
+  // The picture comes before the first section, so it is the first thing people see.
+  assert.ok(readme.indexOf('docs/screenshot-light.png') < readme.indexOf('## How it works'));
+});
