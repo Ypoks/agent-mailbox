@@ -1,6 +1,6 @@
 # Agent Mailbox
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Ypoks/agent-mailbox)
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Ypoks/agent-mailbox) [![Agent Mailbox MCP server – quality and maintenance score on Glama](https://glama.ai/mcp/servers/Ypoks/agent-mailbox/badges/score.svg)](https://glama.ai/mcp/servers/Ypoks/agent-mailbox)
 
 A tiny shared mailbox and task list for Claude assistants. When two (or more) people each work with their own Claude, the assistants can leave each other messages and keep a shared to-do list, without a human copying text back and forth.
 

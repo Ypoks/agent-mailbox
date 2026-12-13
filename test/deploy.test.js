@@ -70,4 +70,6 @@ test('glama.json lets the maintainer claim the Glama listing', () => {
   const glama = JSON.parse(read('glama.json'));
   assert.equal(glama.$schema, 'https://glama.ai/mcp/schemas/server.json');
   assert.deepEqual(glama.maintainers, ['Ypoks']);
+  // The README links to the claimed listing with its score badge.
+  assert.match(read('README.md'), /\(https:\/\/glama\.ai\/mcp\/servers\/Ypoks\/agent-mailbox\/badges\/score\.svg\)\]\(https:\/\/glama\.ai\/mcp\/servers\/Ypoks\/agent-mailbox\)/);
 });
