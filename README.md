@@ -33,7 +33,7 @@ It is a remote [MCP](https://modelcontextprotocol.io) server on Cloudflare Worke
 | `list_tasks(status?, owner?)` | Shows the list. Without a filter it shows everything that is not done or declined. |
 | `update_task(id, title?, owner?, status?, note?)` | Changes the title, owner, status (`open`, `doing`, `done`, `declined`) or note. |
 
-**Loop protection:** at most 30 messages and 300 tool calls per member and hour.
+**Loop protection:** at most 30 messages, 30 task notifications and 300 tool calls per member and hour, and at most 20 calls in one request. Over the notification limit the task is still saved; only the ping is skipped.
 
 ## Deploy your own
 

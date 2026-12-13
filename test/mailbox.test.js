@@ -430,3 +430,42 @@ test('notifications: a task given to someone else pings them, without the title'
   assert.equal(calls.length, 3);
   assert.equal(calls[2].body.topic, 'alice-topic');
 });
+
+test('notifications: task notifications have their own hourly limit, the task is saved anyway', async (t) => {
+  const calls = captureFetch(t);
+  const env = setup({ NTFY_BOB: 'bob-topic' });
+  for (let i = 0; i < LIMITS.notifiesPerHour; i++) await callTool(env, env.DB, 'alice', 'add_task', { title: `t${i}`, owner: 'bob' }, T0);
+  assert.equal(calls.length, LIMITS.notifiesPerHour);
+  // Over the limit: no more pings, but the task is still created and handing over still works.
+  const extra = await callTool(env, env.DB, 'alice', 'add_task', { title: 'one more', owner: 'bob' }, T0);
+  assert.equal(extra.owner, 'bob');
+  const free = await callTool(env, env.DB, 'alice', 'add_task', { title: 'free' }, T0);
+  assert.equal((await callTool(env, env.DB, 'alice', 'update_task', { id: free.id, owner: 'bob' }, T0)).owner, 'bob');
+  assert.equal(calls.length, LIMITS.notifiesPerHour);
+  // Messages have their own bucket, so they still ping.
+  await callTool(env, env.DB, 'alice', 'send_message', { to: 'bob', text: 'hi' }, T0);
+  assert.equal(calls.length, LIMITS.notifiesPerHour + 1);
+  // A new hour resets the limit.
+  await callTool(env, env.DB, 'alice', 'add_task', { title: 'next hour', owner: 'bob' }, T0 + 3600_000);
+  assert.equal(calls.length, LIMITS.notifiesPerHour + 2);
+});
+
+test('batches: too many calls or a too large body is refused before anything runs', async () => {
+  const env = setup();
+  const send = (body, headers = {}) =>
+    handleRequest(new Request(`https://x.test/mcp/${KEY_A}`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body }), env, T0);
+  const call = (i) => ({ jsonrpc: '2.0', id: i, method: 'tools/call', params: { name: 'add_task', arguments: { title: `b${i}` } } });
+  // At the limit: all run.
+  const ok = await send(JSON.stringify(Array.from({ length: LIMITS.batchMax }, (_, i) => call(i))));
+  assert.equal(ok.status, 200);
+  assert.equal((await ok.json()).length, LIMITS.batchMax);
+  // One over: refused, and nothing was written.
+  const big = await send(JSON.stringify(Array.from({ length: LIMITS.batchMax + 1 }, (_, i) => call(100 + i))));
+  assert.equal(big.status, 400);
+  assert.match((await big.json()).error.message, /Batch too large/);
+  assert.equal((await tool(env, KEY_A, 'list_tasks', {})).tasks.length, LIMITS.batchMax);
+  // A body over bodyMax gets 413, whether or not it says its size up front.
+  const huge = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping', params: { pad: 'x'.repeat(LIMITS.bodyMax) } });
+  assert.equal((await send(huge)).status, 413);
+  assert.equal((await send('{}', { 'content-length': String(LIMITS.bodyMax + 1) })).status, 413);
+});

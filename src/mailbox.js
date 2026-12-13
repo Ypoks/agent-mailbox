@@ -17,6 +17,9 @@ export const SERVER_INFO = { name: 'agent-mailbox', version: '1.5.0' };
 export const LIMITS = {
   callsPerHour: 300,   // all tool calls per user and hour
   sendsPerHour: 30,    // send_message per user and hour (protects against loops)
+  notifiesPerHour: 30, // task notifications per user and hour; the task is saved either way
+  batchMax: 20,        // JSON-RPC calls in one request
+  bodyMax: 1_000_000,  // bytes in one request body
   textMax: 4000,
   titleMax: 200,
   noteMax: 2000,
@@ -280,6 +283,22 @@ export async function takeRate(db, user, bucket, limit, now) {
   return count;
 }
 
+// Like takeRate, but answers true or false instead of throwing.
+async function underRate(db, user, bucket, limit, now) {
+  try {
+    await takeRate(db, user, bucket, limit, now);
+    return true;
+  } catch (e) {
+    if (e instanceof ToolError) return false;
+    throw e;
+  }
+}
+
+// Tells the new owner about a task, at most notifiesPerHour times per sender and hour.
+async function notifyTask(env, db, ctx, user, owner, id, now) {
+  if (!(await underRate(db, user, 'notify', LIMITS.notifiesPerHour, now))) return;
+  await later(ctx, notifyTaskAssigned(env, owner, { id, sender: user }));
+}
 
 // ---------------------------------------------------------------- tool logic
 
@@ -360,7 +379,7 @@ export async function callTool(env, db, user, name, args = {}, now = Date.now(),
         .bind(title, owner, note, user, user, ts, ts)
         .run();
       const id = Number(res.meta?.last_row_id);
-      if (owner && owner !== user) await later(ctx, notifyTaskAssigned(env, owner, { id, sender: user }));
+      if (owner && owner !== user) await notifyTask(env, db, ctx, user, owner, id, now);
       return { id, title, owner, status: 'open', note };
     }
 
@@ -404,7 +423,7 @@ export async function callTool(env, db, user, name, args = {}, now = Date.now(),
       binds.push(user, ts, id);
       await db.prepare(`UPDATE tasks SET ${sets.join(', ')} WHERE id = ?`).bind(...binds).run();
       // Someone else has just been made the owner: tell them.
-      if (newOwner && newOwner !== user && newOwner !== row.owner) await later(ctx, notifyTaskAssigned(env, newOwner, { id, sender: user }));
+      if (newOwner && newOwner !== user && newOwner !== row.owner) await notifyTask(env, db, ctx, user, newOwner, id, now);
       return await db.prepare('SELECT id, title, owner, status, note, created_by, updated_by, created_at, updated_at FROM tasks WHERE id = ?').bind(id).first();
     }
   }
@@ -504,9 +523,13 @@ export async function handleRequest(request, env, now = Date.now(), ctx = null) 
   if (request.method === 'DELETE') return new Response(null, { status: 204 });
   if (request.method !== 'POST') return new Response(null, { status: 405, headers: { allow: 'POST, DELETE' } });
 
+  const declared = Number(request.headers.get('content-length'));
+  if (declared > LIMITS.bodyMax) return json(rpcError(null, -32600, 'Request too large'), 413);
   let body;
   try {
-    body = await request.json();
+    const bytes = await request.arrayBuffer();
+    if (bytes.byteLength > LIMITS.bodyMax) return json(rpcError(null, -32600, 'Request too large'), 413);
+    body = JSON.parse(new TextDecoder().decode(bytes));
   } catch {
     return json(rpcError(null, -32700, 'Could not parse JSON'), 400);
   }
@@ -515,6 +538,7 @@ export async function handleRequest(request, env, now = Date.now(), ctx = null) 
   const batch = Array.isArray(body);
   const items = batch ? body : [body];
   if (!items.length) return json(rpcError(null, -32600, 'Empty batch'), 400);
+  if (items.length > LIMITS.batchMax) return json(rpcError(null, -32600, `Batch too large (at most ${LIMITS.batchMax} calls)`), 400);
   const out = [];
   for (const m of items) {
     try {
